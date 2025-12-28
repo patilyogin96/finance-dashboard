@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@theme {
+  --color-background: white;
+  --color-background-dark: #0a0a0a;
+}
