@@ -20,7 +20,7 @@ export default function Sidebar() {
     <div className="w-60 min-h-screen bg-gray-900 text-white p-5">
 
       {/* Logo */}
-      <h1 className="text-2xl font-bold mb-8">FinanceDash</h1>
+      <h1 className="text-2xl font-bold mb-8">FinSight</h1>
 
       {/* Menu */}
       <ul className="space-y-4">
