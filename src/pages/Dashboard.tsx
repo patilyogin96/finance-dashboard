@@ -12,34 +12,8 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { ScrollArea } from "../components/ui/scroll-area";
 import AddStock from "../components/forms/AddStock";
-
-
-
-// -------------------------------------------------------------
-// Types
-// -------------------------------------------------------------
-interface Holding {
-  symbol: string;
-  buyPrice: number;
-  qty: number;
-}
-
-interface BestPerformer {
-  symbol: string;
-  changePercent: number;
-}
-
-interface PortfolioSummary {
-  invested: number;
-  totalValue: number;
-  profitLoss: number;
-  bestPerformer: BestPerformer | null;
-}
-
-interface ChartPoint {
-  day: string;
-  value: number;
-}
+import type { BestPerformer, ChartPoint, Holding, PortfolioSummary } from "../lib/types/dashboard.types";
+import EmptyState from "../components/EmptyStates/EmptyState";
 
 
 // -------------------------------------------------------------
@@ -54,7 +28,7 @@ export default function Dashboard() {
     bestPerformer: null,
   });
   const [chartData, setChartData] = useState<ChartPoint[]>([]);
-  const [viewMode, setViewMode] = useState<"graph" | "list">("graph");
+  const [viewMode, setViewMode] = useState<"graph" | "list">("list");
 
   const [symbol, setSymbol] = useState("");
   const [buyPrice, setBuyPrice] = useState("");
@@ -121,7 +95,6 @@ export default function Dashboard() {
         if (!best || pct > best.changePercent)
           best = { symbol: h.symbol, changePercent: pct };
       }
-
       setPortfolio({
         invested,
         totalValue: current,
@@ -150,6 +123,7 @@ export default function Dashboard() {
         const series = json["Time Series (Daily)"];
         if (!series) continue;
 
+
         Object.entries(series)
           .slice(0, 7)
           .forEach(([date, val]) => {
@@ -173,6 +147,10 @@ export default function Dashboard() {
 
     build();
   }, [holdings]);
+
+
+  console.log("ChartData-->", chartData,"portfolio->", portfolio);
+  
 
 
   // -------------------------------------------------------------
@@ -207,7 +185,7 @@ export default function Dashboard() {
 
         {/* Add Stock Drawer */}
 
-        <AddStock setBuyPrice={setBuyPrice} setQty={setQty} setSymbol={setSymbol} qty={qty} symbol={symbol} buyPrice={buyPrice} />
+        <AddStock handleAdd={handleAdd} setBuyPrice={setBuyPrice} setQty={setQty} setSymbol={setSymbol} qty={qty} symbol={symbol} buyPrice={buyPrice} />
       </div>
 
       {/* Stats Cards */}
@@ -267,12 +245,6 @@ export default function Dashboard() {
 
       {/* Toggle Buttons */}
       <div className="flex gap-3">
-        <Button
-          variant={viewMode === "graph" ? "default" : "outline"}
-          onClick={() => setViewMode("graph")}
-        >
-          Graph
-        </Button>
 
         <Button
           variant={viewMode === "list" ? "default" : "outline"}
@@ -280,6 +252,13 @@ export default function Dashboard() {
         >
           List
         </Button>
+        <Button
+          variant={viewMode === "graph" ? "default" : "outline"}
+          onClick={() => setViewMode("graph")}
+        >
+          Graph
+        </Button>
+
       </div>
 
       {/* Main Content Box */}
@@ -302,8 +281,16 @@ export default function Dashboard() {
 
         {viewMode === "list" && (
           <ScrollArea className="h-full">
+
+            {
+              holdings.length === 0 && (
+                <EmptyState
+                  message="No Holdings Added"
+                  description="Add your first stock or crypto to get started."
+                />)
+            }
             <div className="space-y-3 pr-4">
-              {holdings.map((h, i) => (
+              {holdings.length > 0 && holdings.map((h, i) => (
                 <Card key={i} className="border">
                   <CardContent className="flex justify-between py-4">
                     <p className="font-medium">{h.symbol}</p>

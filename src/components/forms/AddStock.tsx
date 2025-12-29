@@ -20,16 +20,17 @@ type Props = {
     symbol: string
     buyPrice: string
     qty: string
+    handleAdd:()=>void
 }
 
 
-const AddStock = ({ setSymbol, setBuyPrice, setQty, qty, buyPrice, symbol }: Props) => {
+const AddStock = ({ setSymbol, setBuyPrice, setQty, qty, buyPrice, symbol ,handleAdd}: Props) => {
     return (
         <Drawer direction="right" >
             <DrawerTrigger>
-                <Button>
+                {/* <Button> */}
                     Add Stock
-                </Button>
+                {/* </Button> */}
             </DrawerTrigger>
             <DrawerContent>
                 <DrawerHeader>
@@ -68,7 +69,7 @@ const AddStock = ({ setSymbol, setBuyPrice, setQty, qty, buyPrice, symbol }: Pro
                     </div>
                 </div>
                 <DrawerFooter>
-                    <Button>Submit</Button>
+                    <Button onClick={handleAdd} >Submit</Button>
                     <DrawerClose>
                         <Button variant="outline">Cancel</Button>
                     </DrawerClose>
