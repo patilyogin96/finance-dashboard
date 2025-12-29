@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   LineChart,
   Line,
@@ -7,94 +8,300 @@ import {
   ResponsiveContainer,
 } from "recharts";
 
-const sampleData = [
-  { day: "Mon", value: 120 },
-  { day: "Tue", value: 200 },
-  { day: "Wed", value: 150 },
-  { day: "Thu", value: 180 },
-  { day: "Fri", value: 220 },
-];
+import { Button } from "../components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { ScrollArea } from "../components/ui/scroll-area";
+import AddStock from "../components/forms/AddStock";
+import type { BestPerformer, ChartPoint, Holding, PortfolioSummary } from "../lib/types/dashboard.types";
+import EmptyState from "../components/EmptyStates/EmptyState";
 
+
+// -------------------------------------------------------------
+// MAIN DASHBOARD
+// -------------------------------------------------------------
 export default function Dashboard() {
+  const [holdings, setHoldings] = useState<Holding[]>([]);
+  const [portfolio, setPortfolio] = useState<PortfolioSummary>({
+    invested: 0,
+    totalValue: 0,
+    profitLoss: 0,
+    bestPerformer: null,
+  });
+  const [chartData, setChartData] = useState<ChartPoint[]>([]);
+  const [viewMode, setViewMode] = useState<"graph" | "list">("list");
+
+  const [symbol, setSymbol] = useState("");
+  const [buyPrice, setBuyPrice] = useState("");
+  const [qty, setQty] = useState("");
+
+  // Load holdings
+  useEffect(() => {
+    const saved = localStorage.getItem("holdings");
+    if (saved) setHoldings(JSON.parse(saved));
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("holdings", JSON.stringify(holdings));
+  }, [holdings]);
+
+
+  // -------------------------------------------------------------
+  // Fetch Live Prices
+  // -------------------------------------------------------------
+  async function fetchLivePrice(symbol: string): Promise<number | null> {
+    const crypto = ["BTC", "ETH", "SOL", "XRP", "DOGE"];
+
+    if (crypto.includes(symbol)) {
+      const res = await fetch(
+        `https://api.coingecko.com/api/v3/simple/price?ids=${symbol.toLowerCase()}&vs_currencies=inr`
+      );
+      const data = await res.json();
+      return data?.[symbol.toLowerCase()]?.inr || null;
+    }
+
+    const res = await fetch(
+      `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${symbol}&apikey=${import.meta.env.VITE_ALPHA_VANTAGE_KEY
+      }`
+    );
+    const json = await res.json();
+    return json?.["Global Quote"]?.["05. price"]
+      ? Number(json["Global Quote"]["05. price"])
+      : null;
+  }
+
+
+  // -------------------------------------------------------------
+  // Compute Portfolio Summary
+  // -------------------------------------------------------------
+  useEffect(() => {
+    if (!holdings.length) return;
+
+    async function calc() {
+      let invested = 0;
+      let current = 0;
+      let best: BestPerformer | null = null;
+
+      for (const h of holdings) {
+        const live = await fetchLivePrice(h.symbol);
+        if (!live) continue;
+
+        const inv = h.buyPrice * h.qty;
+        const cur = live * h.qty;
+        const pct = ((live - h.buyPrice) / h.buyPrice) * 100;
+
+        invested += inv;
+        current += cur;
+
+        if (!best || pct > best.changePercent)
+          best = { symbol: h.symbol, changePercent: pct };
+      }
+      setPortfolio({
+        invested,
+        totalValue: current,
+        profitLoss: current - invested,
+        bestPerformer: best,
+      });
+    }
+
+    calc();
+  }, [holdings]);
+
+
+  // -------------------------------------------------------------
+  // Build Chart
+  // -------------------------------------------------------------
+  useEffect(() => {
+    if (!holdings.length) return;
+
+    async function build() {
+      const combined: Record<string, number> = {};
+
+      for (const h of holdings) {
+        const url = `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${h.symbol}&apikey=${import.meta.env.VITE_ALPHA_VANTAGE_KEY}`;
+        const res = await fetch(url);
+        const json = await res.json();
+        const series = json["Time Series (Daily)"];
+        if (!series) continue;
+
+
+        Object.entries(series)
+          .slice(0, 7)
+          .forEach(([date, val]) => {
+            const close = Number((val as any)["4. close"]);
+            combined[date] = (combined[date] || 0) + close * h.qty;
+          });
+      }
+
+      const formatted = Object.entries(combined)
+        .slice(0, 7)
+        .map(([date, value]) => ({
+          day: new Date(date).toLocaleDateString("en-US", {
+            weekday: "short",
+          }),
+          value,
+        }))
+        .reverse();
+
+      setChartData(formatted);
+    }
+
+    build();
+  }, [holdings]);
+
+
+  console.log("ChartData-->", chartData,"portfolio->", portfolio);
+  
+
+
+  // -------------------------------------------------------------
+  // Add Holding
+  // -------------------------------------------------------------
+  function handleAdd() {
+    if (!symbol || !buyPrice || !qty) return;
+
+    const newHolding: Holding = {
+      symbol: symbol.toUpperCase(),
+      buyPrice: Number(buyPrice),
+      qty: Number(qty),
+    };
+
+    setHoldings((prev) => [...prev, newHolding]);
+
+    setSymbol("");
+    setBuyPrice("");
+    setQty("");
+  }
+
+
+  // -------------------------------------------------------------
+  // RENDER
+  // -------------------------------------------------------------
   return (
-    <div className="space-y-8">
+    <div className="p-6 space-y-6 w-full">
 
-      {/* Heading */}
-      <h1 className="text-3xl font-semibold">Dashboard Overview</h1>
+      {/* Header */}
+      <div className="flex justify-between items-center">
+        <h1 className="text-2xl font-semibold">Finance Dashboard</h1>
 
+        {/* Add Stock Drawer */}
 
-      {/* Top Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="bg-white dark:bg-zinc-900 p-5 rounded-xl shadow border border-zinc-200 dark:border-zinc-800">
-          <p className="text-zinc-500 text-sm">Portfolio Value</p>
-          <h2 className="text-2xl font-bold mt-2">₹3,42,500</h2>
-        </div>
-
-        <div className="bg-white dark:bg-zinc-900 p-5 rounded-xl shadow border border-zinc-200 dark:border-zinc-800">
-          <p className="text-zinc-500 text-sm">Today's Profit</p>
-          <h2 className="text-2xl font-bold mt-2 text-green-600">+₹4,520</h2>
-        </div>
-
-        <div className="bg-white dark:bg-zinc-900 p-5 rounded-xl shadow border border-zinc-200 dark:border-zinc-800">
-          <p className="text-zinc-500 text-sm">Top Performing Stock</p>
-          <h2 className="text-lg font-semibold mt-2">INFY +3.2%</h2>
-        </div>
-
-        <div className="bg-white dark:bg-zinc-900 p-5 rounded-xl shadow border border-zinc-200 dark:border-zinc-800">
-          <p className="text-zinc-500 text-sm">Top Cryptocurrency</p>
-          <h2 className="text-lg font-semibold mt-2">BTC +2.5%</h2>
-        </div>
+        <AddStock handleAdd={handleAdd} setBuyPrice={setBuyPrice} setQty={setQty} setSymbol={setSymbol} qty={qty} symbol={symbol} buyPrice={buyPrice} />
       </div>
 
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
 
-      {/* Chart + Crypto Mini List */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Portfolio Value</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-xl font-semibold">
+              ₹{portfolio.totalValue.toLocaleString()}
+            </p>
+          </CardContent>
+        </Card>
 
-        {/* Line Chart */}
-        <div className="bg-white dark:bg-zinc-900 p-5 rounded-xl shadow border border-zinc-200 dark:border-zinc-800 col-span-2">
-          <h2 className="text-lg font-semibold mb-4">Portfolio Trend</h2>
+        <Card>
+          <CardHeader>
+            <CardTitle>Profit / Loss</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p
+              className={`text-xl font-semibold ${portfolio.profitLoss >= 0 ? "text-green-600" : "text-red-600"
+                }`}
+            >
+              ₹{portfolio.profitLoss.toFixed(2)}
+            </p>
+          </CardContent>
+        </Card>
 
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={sampleData}>
-                <XAxis dataKey="day" stroke="#888" />
-                <YAxis stroke="#888" />
-                <Tooltip />
-                <Line type="monotone" dataKey="value" stroke="#4f46e5" strokeWidth={2} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+        <Card>
+          <CardHeader>
+            <CardTitle>Total Invested</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-xl font-semibold">
+              ₹{portfolio.invested.toLocaleString()}
+            </p>
+          </CardContent>
+        </Card>
 
-        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle>Best Performer</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-lg font-medium">
+              {portfolio.bestPerformer
+                ? `${portfolio.bestPerformer.symbol} (${portfolio.bestPerformer.changePercent.toFixed(
+                  2
+                )}%)`
+                : "—"}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
 
-        {/* Crypto mini-list */}
-        <div className="bg-white dark:bg-zinc-900 p-5 rounded-xl shadow border border-zinc-200 dark:border-zinc-800">
-          <h2 className="text-lg font-semibold mb-4">Top Cryptos</h2>
+      {/* Toggle Buttons */}
+      <div className="flex gap-3">
 
-          <div className="space-y-4">
-            {[
-              { symbol: "BTC", price: "₹56,00,000", change: "+2.5%" },
-              { symbol: "ETH", price: "₹3,40,000", change: "+1.8%" },
-              { symbol: "SOL", price: "₹7,800", change: "-0.8%" },
-            ].map((c) => (
-              <div key={c.symbol} className="flex items-center justify-between p-3 rounded-lg bg-zinc-50 dark:bg-zinc-800">
-                <div>
-                  <p className="font-medium">{c.symbol}</p>
-                  <p className="text-sm text-zinc-500">{c.price}</p>
-                </div>
-                <span
-                  className={`text-sm font-semibold ${
-                    c.change.startsWith("+") ? "text-green-600" : "text-red-500"
-                  }`}
-                >
-                  {c.change}
-                </span>
-              </div>
-            ))}
-          </div>
+        <Button
+          variant={viewMode === "list" ? "default" : "outline"}
+          onClick={() => setViewMode("list")}
+        >
+          List
+        </Button>
+        <Button
+          variant={viewMode === "graph" ? "default" : "outline"}
+          onClick={() => setViewMode("graph")}
+        >
+          Graph
+        </Button>
 
-        </div>
+      </div>
 
+      {/* Main Content Box */}
+      <div className="rounded-xl border p-4 h-[420px] bg-muted/20">
+        {viewMode === "graph" && (
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={chartData}>
+              <XAxis dataKey="day" stroke="#666" />
+              <YAxis stroke="#666" />
+              <Tooltip />
+              <Line
+                type="monotone"
+                dataKey="value"
+                stroke="#2563eb"
+                strokeWidth={2}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        )}
+
+        {viewMode === "list" && (
+          <ScrollArea className="h-full">
+
+            {
+              holdings.length === 0 && (
+                <EmptyState
+                  message="No Holdings Added"
+                  description="Add your first stock or crypto to get started."
+                />)
+            }
+            <div className="space-y-3 pr-4">
+              {holdings.length > 0 && holdings.map((h, i) => (
+                <Card key={i} className="border">
+                  <CardContent className="flex justify-between py-4">
+                    <p className="font-medium">{h.symbol}</p>
+                    <p>{h.qty} qty</p>
+                    <p>₹{h.buyPrice}</p>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </ScrollArea>
+        )}
       </div>
     </div>
   );
